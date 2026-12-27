@@ -43,6 +43,13 @@
             <version>2.0.16</version>
         </dependency>
 
+        <!-- 5. Per convertire oggetti java in json e viceversa -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.15.0</version>
+        </dependency>
+
     </dependencies>
 
 </project>
