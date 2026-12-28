@@ -32,7 +32,7 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
     public void consume(Update update)
     {
         // controlla se update ha un messaggio e se il messaggio è un testo
-        if (update.hasMessage() && update.getMessage().hasText())
+        if(update.hasMessage() && update.getMessage().hasText())
         {
             long chat_id = update.getMessage().getChatId();
             String user_text = update.getMessage().getText();
@@ -65,7 +65,8 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
             String cardDescription = card.toString();
 
             // limite di 1024 caratteri per la didascalia foto su telegram
-            if (cardDescription.length() > 1024) {
+            if(cardDescription.length() > 1024)
+            {
                 cardDescription = cardDescription.substring(0, 1021) + "...";
             }
 

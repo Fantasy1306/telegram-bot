@@ -25,7 +25,7 @@ public final class ConfigurationManager
         this.botUsername = dotenv.get("BOT_USERNAME");
 
         // Controllo Fail-Fast: blocca subito l'avvio se manca il token
-        if (this.botToken == null || this.botToken.isBlank())
+        if(this.botToken == null || this.botToken.isBlank())
         {
             throw new IllegalStateException(
                     "ERRORE CRITICO: BOT_TOKEN non trovato o vuoto nel file .env!"
@@ -36,10 +36,12 @@ public final class ConfigurationManager
     // Punto di accesso globale (Double-Checked Locking)
     public static ConfigurationManager getInstance()
     {
-        if (instance == null) {
+        if(instance == null)
+        {
             synchronized (ConfigurationManager.class)
             {
-                if (instance == null) {
+                if(instance == null)
+                {
                     instance = new ConfigurationManager();
                 }
             }
