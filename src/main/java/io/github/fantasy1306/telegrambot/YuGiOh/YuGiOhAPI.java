@@ -26,7 +26,7 @@ public class YuGiOhAPI
         HttpRequest httpRequest =
                 HttpRequest.newBuilder()
                         .GET()
-                        .uri(URI.create(baseURL + "?name=" + encodedName))
+                        .uri(URI.create(baseURL + "?name=" + encodedName + "&language=it"))
                         .build();
 
         HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());

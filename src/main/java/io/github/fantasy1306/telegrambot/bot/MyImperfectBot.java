@@ -6,6 +6,8 @@ import io.github.fantasy1306.telegrambot.config.ConfigurationManager;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
+import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
@@ -32,39 +34,69 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
         // controlla se update ha un messaggio e se il messaggio è un testo
         if (update.hasMessage() && update.getMessage().hasText())
         {
-            // oggetto per mandare messaggio
+            long chat_id = update.getMessage().getChatId();
+            String user_text = update.getMessage().getText();
 
-
-            // per ora copia solo quello che scrive utente
-            //String message_text = update.getMessage().getText();
-
-            // contenuto del messaggio Pokemon
             YuGiOhAPI api = new YuGiOhAPI();
             YuGiOhCard card;
 
             try
             {
-                card = api.getCardByName(update.getMessage().getText());
+                card = api.getCardByName(user_text);
             }
             catch (IOException | InterruptedException e)
             {
-                throw new RuntimeException(e);
+                SendMessage errorMessage = SendMessage.builder()
+                        .chatId(chat_id)
+                        .text("Carta " + user_text + " non trovata")
+                        .build();
+                try
+                {
+                    telegramClient.execute(errorMessage);
+                }
+                catch (TelegramApiException er)
+                {
+                    er.printStackTrace();
+                }
+                return;
             }
 
-            String message_text = card.toString();
-            long chat_id = update.getMessage().getChatId();
+            String croppedImageUrl = card.getCroppedImageUrl();
+            String cardDescription = card.toString();
+
+            // limite di 1024 caratteri per la didascalia foto su telegram
+            if (cardDescription.length() > 1024) {
+                cardDescription = cardDescription.substring(0, 1021) + "...";
+            }
 
             // creo oggetto messaggio da inviare
-            SendMessage message = SendMessage
-                    .builder()
-                    .chatId(chat_id)
-                    .text(message_text)
-                    .build();
+
+
             try
             {
-                // invia il messaggio preparato
-                telegramClient.execute(message);
-            } catch (TelegramApiException e)
+                if(croppedImageUrl != null)
+                {
+                    SendPhoto message = SendPhoto
+                            .builder()
+                            .chatId(chat_id)
+                            .photo(new InputFile(croppedImageUrl))
+                            .caption(cardDescription)
+                            .build();
+
+                    telegramClient.execute(message);
+                }
+                else
+                {
+                    SendMessage message = SendMessage
+                            .builder()
+                            .chatId(chat_id)
+                            .text(cardDescription)
+                            .build();
+
+                    telegramClient.execute(message);
+                }
+            }
+            catch (TelegramApiException e)
             {
                 e.printStackTrace();
             }
