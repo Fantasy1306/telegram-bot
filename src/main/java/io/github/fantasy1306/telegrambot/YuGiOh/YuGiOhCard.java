@@ -19,6 +19,14 @@ public record YuGiOhCard(
 
     }
 
+    public String getFullImageUrl()
+    {
+        if (card_images == null || card_images.isEmpty()) {
+            return null;
+        }
+        return card_images.getFirst().image_url();
+    }
+
     public String getCroppedImageUrl()
     {
         if (card_images == null || card_images.isEmpty())
