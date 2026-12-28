@@ -3,6 +3,7 @@ package io.github.fantasy1306.telegrambot.bot;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhAPI;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhCard;
 import io.github.fantasy1306.telegrambot.config.ConfigurationManager;
+import io.github.fantasy1306.telegrambot.db.CardDatabase;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
@@ -12,15 +13,15 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
 {
-    // prendo dati dall'env
-    ConfigurationManager boh = ConfigurationManager.getInstance();
-
-    // istanza del client
-    TelegramClient telegramClient = new OkHttpTelegramClient(boh.getBotToken());
+    private final ConfigurationManager config = ConfigurationManager.getInstance();
+    private final TelegramClient telegramClient;
+    private final YuGiOhAPI api = new YuGiOhAPI();
+    private final CardDatabase cardDb = new CardDatabase();
 
     public MyImperfectBot(String botToken)
     {
@@ -37,31 +38,35 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
             long chat_id = update.getMessage().getChatId();
             String user_text = update.getMessage().getText();
 
-            YuGiOhAPI api = new YuGiOhAPI();
-            YuGiOhCard card;
+            YuGiOhCard card = cardDb.findByLookupKey(user_text);
 
-            try
+            // se carta manca nel database
+            if(card == null)
             {
-                card = api.getCardByName(user_text);
-            }
-            catch (IOException | InterruptedException e)
-            {
-                SendMessage errorMessage = SendMessage.builder()
-                        .chatId(chat_id)
-                        .text("Carta " + user_text + " non trovata")
-                        .build();
                 try
                 {
-                    telegramClient.execute(errorMessage);
+                    YuGiOhCard theChosenOne = api.getCardByName(user_text);
+                    card = cardDb.saveFromApi(user_text, theChosenOne);
                 }
-                catch (TelegramApiException er)
+                catch (IOException | InterruptedException e)
                 {
-                    er.printStackTrace();
+                    // se non riesce a prenderla dall'API
+                    SendMessage errorMessage = SendMessage.builder()
+                            .chatId(chat_id)
+                            .text("Carta " + user_text + " non trovata")
+                            .build();
+                    try
+                    {
+                        telegramClient.execute(errorMessage);
+                    }
+                    catch (TelegramApiException er)
+                    {
+                        er.printStackTrace();
+                    }
+                    return;
                 }
-                return;
             }
 
-            String croppedImageUrl = card.getCroppedImageUrl();
             String cardDescription = card.toString();
 
             // limite di 1024 caratteri per la didascalia foto su telegram
@@ -70,17 +75,19 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
                 cardDescription = cardDescription.substring(0, 1021) + "...";
             }
 
-            // creo oggetto messaggio da inviare
+            // creazione messaggio da inviare (immagine + descrizione)
 
+            byte[] croppedImage = cardDb.getCroppedImage(user_text);
 
             try
             {
-                if(croppedImageUrl != null)
+                if(croppedImage != null && croppedImage.length > 0)
                 {
+                    InputFile photoFile = new InputFile(new ByteArrayInputStream(croppedImage), "card.jpg");
                     SendPhoto message = SendPhoto
                             .builder()
                             .chatId(chat_id)
-                            .photo(new InputFile(croppedImageUrl))
+                            .photo(photoFile)
                             .caption(cardDescription)
                             .build();
 
