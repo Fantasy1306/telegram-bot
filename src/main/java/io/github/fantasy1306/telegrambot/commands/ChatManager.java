@@ -44,14 +44,16 @@ public class ChatManager
             // cerca carta precisa
             case "/search" ->
             {
-                searchCard(chatId, parts[1], true);
+                if(parts.length < 2 || parts[1].isBlank())
+                {
+                    handleError(chatId, userText);
+                    return;
+                }
+                searchCard(chatId, parts[1].trim());
             }
 
             // cerca carta random
-            case "/random" ->
-            {
-                searchCard(chatId, "", false);
-            }
+            case "/random" -> searchRandomCard(chatId);
 
             // crea nuovo deck vuoto
             case "/create" ->
@@ -80,23 +82,29 @@ public class ChatManager
         }
     }
 
-    private void handleError(long chatId, String userText)
+    // generico
+    private void sendText(long chatId, String text)
     {
-        SendMessage errorMessage = SendMessage.builder()
+        SendMessage message = SendMessage.builder()
                 .chatId(chatId)
-                .text("Comando \"" + userText + "\" non valido")
+                .text(text)
                 .build();
         try
         {
-            telegramClient.execute(errorMessage);
+            telegramClient.execute(message);
         }
-        catch (TelegramApiException er)
+        catch (TelegramApiException e)
         {
-            er.printStackTrace();
+            e.printStackTrace();
         }
     }
 
-    private void searchCard(long chatId, String userText, boolean isSearching)
+    private void handleError(long chatId, String userText)
+    {
+        sendText(chatId, "Comando \"" + userText + "\" non valido");
+    }
+
+    private void searchCard(long chatId, String userText)
     {
         YuGiOhCard card = cardDb.findByLookupKey(userText);
 
@@ -105,28 +113,39 @@ public class ChatManager
         {
             try
             {
-                YuGiOhCard theChosenOne = api.getCardByName(userText, isSearching);
+                YuGiOhCard theChosenOne = api.getCardByName(userText);
                 card = cardDb.saveFromApi(userText, theChosenOne);
             }
             catch (IOException | InterruptedException e)
             {
                 // se non riesce a prenderla dall'API
-                SendMessage errorMessage = SendMessage.builder()
-                        .chatId(chatId)
-                        .text("Carta " + userText + " non trovata")
-                        .build();
-                try
-                {
-                    telegramClient.execute(errorMessage);
-                }
-                catch (TelegramApiException er)
-                {
-                    er.printStackTrace();
-                }
+                sendText(chatId, "Carta \"" + userText + "\" non trovata");
                 return;
             }
         }
 
+        sendMessage(chatId, userText, card);
+    }
+
+    private void searchRandomCard(long chatId)
+    {
+        try
+        {
+            YuGiOhCard theRandomOne = api.getRandomCard();
+            String realName = theRandomOne.name();
+            YuGiOhCard saved = cardDb.saveFromApi(realName, theRandomOne);
+
+            sendMessage(chatId, realName, saved);
+        }
+        catch (IOException | InterruptedException e)
+        {
+            // se non riesce a prenderla dall'API
+            sendText(chatId, "Carta randomica non reperibile al momento");
+        }
+    }
+
+    private void sendMessage(long chatId, String userText, YuGiOhCard card)
+    {
         String cardDescription = card.toString();
 
         // limite di 1024 caratteri per la didascalia foto su telegram
@@ -169,5 +188,4 @@ public class ChatManager
             e.printStackTrace();
         }
     }
-
 }
