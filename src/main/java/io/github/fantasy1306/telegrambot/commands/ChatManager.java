@@ -44,13 +44,13 @@ public class ChatManager
             // cerca carta precisa
             case "/search" ->
             {
-                searchCard(chatId, parts[1]);
+                searchCard(chatId, parts[1], true);
             }
 
             // cerca carta random
             case "/random" ->
             {
-
+                searchCard(chatId, "", false);
             }
 
             // crea nuovo deck vuoto
@@ -96,7 +96,7 @@ public class ChatManager
         }
     }
 
-    private void searchCard(long chatId, String userText)
+    private void searchCard(long chatId, String userText, boolean isSearching)
     {
         YuGiOhCard card = cardDb.findByLookupKey(userText);
 
@@ -105,7 +105,7 @@ public class ChatManager
         {
             try
             {
-                YuGiOhCard theChosenOne = api.getCardByName(userText);
+                YuGiOhCard theChosenOne = api.getCardByName(userText, isSearching);
                 card = cardDb.saveFromApi(userText, theChosenOne);
             }
             catch (IOException | InterruptedException e)

@@ -21,20 +21,48 @@ public class YuGiOhAPI
 
     public YuGiOhCard getCardByName(String name) throws InterruptedException, IOException
     {
-        String baseURL = "https://db.ygoprodeck.com/api/v7/cardinfo.php";
         String encodedName = URLEncoder.encode(name.trim(), StandardCharsets.UTF_8);
+        String total = "cardinfo.php?name=" + encodedName + "&language=it";
+
+        YuGiOhResponse info = response(total);
+
+        // il metodo data() dipende dal nome del record
+        if(info == null || info.data() == null || info.data().isEmpty())
+        {
+            throw new IOException("Nessuna carta trovata per: " + name);
+        }
+        return info.data().getFirst();
+    }
+
+    public YuGiOhCard getRandomCard() throws InterruptedException, IOException
+    {
+        String total = "randomcard.php";
+
+        YuGiOhResponse info = response(total);
+
+        // il metodo data() dipende dal nome del record
+        if(info == null || info.data() == null || info.data().isEmpty())
+        {
+            throw new IOException("Nessuna carta randomica trovata");
+        }
+        return info.data().getFirst();
+    }
+
+    private YuGiOhResponse response(String plusURL) throws IOException, InterruptedException
+    {
+        String baseURL = "https://db.ygoprodeck.com/api/v7/";
 
         HttpRequest httpRequest =
                 HttpRequest.newBuilder()
                         .GET()
-                        .uri(URI.create(baseURL + "?name=" + encodedName + "&language=it"))
+                        .uri(URI.create(baseURL + plusURL))
                         .build();
 
         HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
 
         if(response.statusCode() != 200)
         {
-            throw new IOException("Errore: "+ response.statusCode() + "\nFallito recupero dei dati delle carte yu-gi-oh");
+            throw new IOException("Errore: "+ response.statusCode() + "\nFallito recupero dei dati della carta yu-gi-oh");
         }
 
         Gson gson = new Gson();
@@ -43,12 +71,7 @@ public class YuGiOhAPI
         // converte da testo json a oggetto java, creando istanza di YuGiOhResponse
         YuGiOhResponse info = gson.fromJson(response.body(), YuGiOhResponse.class);
 
-        // il metodo data() dipende dal nome del record
-        if(info == null || info.data() == null || info.data().isEmpty())
-        {
-            throw new IOException("Nessuna carta trovata per: " + name);
-        }
-        return info.data().getFirst();
+        return info;
     }
 
 }
