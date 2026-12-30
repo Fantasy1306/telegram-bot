@@ -3,6 +3,7 @@ package io.github.fantasy1306.telegrambot.commands;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhAPI;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhCard;
 import io.github.fantasy1306.telegrambot.db.CardDatabase;
+import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
@@ -20,11 +21,11 @@ public class ChatManager
     private final YuGiOhAPI api;
     private final CardDatabase cardDb;
 
-    public ChatManager(TelegramClient telegramClient, YuGiOhAPI api, CardDatabase cardDatabase)
+    public ChatManager(YuGiOhAPI api, CardDatabase cardDatabase, TelegramClient telegramClient)
     {
-        this.telegramClient = telegramClient;
         this.api = api;
         this.cardDb = cardDatabase;
+        this.telegramClient = telegramClient;
     }
 
     public void handleMessage(long chatId, String userText)
@@ -140,6 +141,7 @@ public class ChatManager
         catch (IOException | InterruptedException e)
         {
             // se non riesce a prenderla dall'API
+            e.printStackTrace();
             sendText(chatId, "Carta randomica non reperibile al momento");
         }
     }

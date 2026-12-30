@@ -2,6 +2,7 @@ package io.github.fantasy1306.telegrambot.bot;
 
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhAPI;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhCard;
+import io.github.fantasy1306.telegrambot.commands.ChatManager;
 import io.github.fantasy1306.telegrambot.config.ConfigurationManager;
 import io.github.fantasy1306.telegrambot.db.CardDatabase;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
@@ -19,13 +20,15 @@ import java.io.IOException;
 public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
 {
     private final ConfigurationManager config = ConfigurationManager.getInstance();
-    private final TelegramClient telegramClient;
-    private final YuGiOhAPI api = new YuGiOhAPI();
-    private final CardDatabase cardDb = new CardDatabase();
+    private final ChatManager chatManager;
 
     public MyImperfectBot(String botToken)
     {
-        telegramClient = new OkHttpTelegramClient(botToken);
+        YuGiOhAPI api = new YuGiOhAPI();
+        CardDatabase cardDb = new CardDatabase();
+        TelegramClient telegramClient = new OkHttpTelegramClient(botToken);
+
+        chatManager = new ChatManager(api, cardDb, telegramClient);
     }
 
     // consume() viene richiamato ogni volta che il bot esegue un Update
@@ -35,79 +38,10 @@ public class MyImperfectBot implements LongPollingSingleThreadUpdateConsumer
         // controlla se update ha un messaggio e se il messaggio è un testo
         if(update.hasMessage() && update.getMessage().hasText())
         {
-            long chat_id = update.getMessage().getChatId();
-            String user_text = update.getMessage().getText();
+            long chatId = update.getMessage().getChatId();
+            String userText = update.getMessage().getText();
 
-            YuGiOhCard card = cardDb.findByLookupKey(user_text);
-
-            // se carta manca nel database
-            if(card == null)
-            {
-                try
-                {
-                    YuGiOhCard theChosenOne = api.getCardByName(user_text);
-                    card = cardDb.saveFromApi(user_text, theChosenOne);
-                }
-                catch (IOException | InterruptedException e)
-                {
-                    // se non riesce a prenderla dall'API
-                    SendMessage errorMessage = SendMessage.builder()
-                            .chatId(chat_id)
-                            .text("Carta " + user_text + " non trovata")
-                            .build();
-                    try
-                    {
-                        telegramClient.execute(errorMessage);
-                    }
-                    catch (TelegramApiException er)
-                    {
-                        er.printStackTrace();
-                    }
-                    return;
-                }
-            }
-
-            String cardDescription = card.toString();
-
-            // limite di 1024 caratteri per la didascalia foto su telegram
-            if(cardDescription.length() > 1024)
-            {
-                cardDescription = cardDescription.substring(0, 1021) + "...";
-            }
-
-            // creazione messaggio da inviare (immagine + descrizione)
-
-            byte[] croppedImage = cardDb.getCroppedImage(user_text);
-
-            try
-            {
-                if(croppedImage != null && croppedImage.length > 0)
-                {
-                    InputFile photoFile = new InputFile(new ByteArrayInputStream(croppedImage), "card.jpg");
-                    SendPhoto message = SendPhoto
-                            .builder()
-                            .chatId(chat_id)
-                            .photo(photoFile)
-                            .caption(cardDescription)
-                            .build();
-
-                    telegramClient.execute(message);
-                }
-                else
-                {
-                    SendMessage message = SendMessage
-                            .builder()
-                            .chatId(chat_id)
-                            .text(cardDescription)
-                            .build();
-
-                    telegramClient.execute(message);
-                }
-            }
-            catch (TelegramApiException e)
-            {
-                e.printStackTrace();
-            }
+            chatManager.handleMessage(chatId, userText);
         }
     }
 }

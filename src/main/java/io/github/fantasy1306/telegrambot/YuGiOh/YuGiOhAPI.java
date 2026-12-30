@@ -16,7 +16,10 @@ public class YuGiOhAPI
 
     public YuGiOhAPI()
     {
-        this.client = HttpClient.newHttpClient();
+        this.client = HttpClient.newBuilder()
+                // per gestire /random che ridireziona il sito alla carta specifica
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
     }
 
     public YuGiOhCard getCardByName(String name) throws InterruptedException, IOException
@@ -36,7 +39,7 @@ public class YuGiOhAPI
 
     public YuGiOhCard getRandomCard() throws InterruptedException, IOException
     {
-        String total = "randomcard.php";
+        String total = "randomcard.php?language=it";
 
         YuGiOhResponse info = response(total);
 
