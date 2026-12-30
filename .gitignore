@@ -9,3 +9,8 @@ config.properties
 target/
 .idea/
 *.iml
+
+# Databse con dati scaricati dall'utente
+*.db
+*.sqlite
+*.sqlite3
