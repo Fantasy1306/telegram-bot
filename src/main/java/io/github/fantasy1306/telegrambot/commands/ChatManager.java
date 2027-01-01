@@ -2,29 +2,35 @@ package io.github.fantasy1306.telegrambot.commands;
 
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhAPI;
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhCard;
-import io.github.fantasy1306.telegrambot.db.CardDatabase;
-import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
+import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhDeck;
+import io.github.fantasy1306.telegrambot.db.DatabaseManager;
+import org.telegram.telegrambots.meta.api.methods.send.SendMediaGroup;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
+import org.telegram.telegrambots.meta.api.objects.media.InputMedia;
+import org.telegram.telegrambots.meta.api.objects.media.InputMediaPhoto;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ChatManager
 {
     // client, api, db
     private final TelegramClient telegramClient;
     private final YuGiOhAPI api;
-    private final CardDatabase cardDb;
+    private final DatabaseManager db;
+    // vari deck dal db
+    private final List<YuGiOhDeck> decks = new ArrayList<>();
 
-    public ChatManager(YuGiOhAPI api, CardDatabase cardDatabase, TelegramClient telegramClient)
+    public ChatManager(YuGiOhAPI api, DatabaseManager cardDatabase, TelegramClient telegramClient)
     {
         this.api = api;
-        this.cardDb = cardDatabase;
+        this.db = cardDatabase;
         this.telegramClient = telegramClient;
     }
 
@@ -56,26 +62,130 @@ public class ChatManager
             // cerca carta random
             case "/random" -> searchRandomCard(chatId);
 
-            // crea nuovo deck vuoto
-            case "/create" ->
+            // comandi per deck
+            case "/deck" ->
             {
-
-            }
-
-            // visualizza deck
-            case "/view" ->
-            {
-                if(parts[1].equals("deck"))
-                {
-                    // selezionato
-                }
-                else if(parts[1].equals("decks"))
-                {
-                    // tutti
-                }
-                else
+                if(parts.length < 2 || parts[1].isBlank())
                 {
                     handleError(chatId, userText);
+                    return;
+                }
+
+                parts = parts[1].trim().split(" ", 2);
+                String command2 = parts[0].toLowerCase();
+                String other = parts.length > 1 ? parts[1].trim() : "";
+
+                switch (command2)
+                {
+                    // /deck create nomeDeck
+                    case "create" ->
+                    {
+                        if(other.isBlank())
+                        {
+                            handleError(chatId, userText);
+                            return;
+                        }
+
+                        String deckName = other.toLowerCase();
+                        boolean created = db.createDeck(deckName);
+
+                        if(!created)
+                        {
+                            sendText(chatId, "Mazzo \"" + deckName + "\" già esistente o nome non valido");
+                            return;
+                        }
+
+                        decks.add(new YuGiOhDeck(deckName));
+                        sendText(chatId, "Mazzo \"" + deckName + "\" creato");
+                    }
+                    // /deck add nomeCarta * nomeDeck
+                    case "add" ->
+                    {
+                        if(!other.contains("*"))
+                        {
+                            sendText(chatId, "Manca *");
+                            return;
+                        }
+
+                        String[] nomeNome = other.split("\\*", 2);
+                        String cardName = nomeNome[0].trim();
+                        String deckName = nomeNome[1].trim().toLowerCase();
+
+                        if(cardName.isBlank() || deckName.isBlank())
+                        {
+                            handleError(chatId, userText);
+                            return;
+                        }
+
+                        YuGiOhDeck deck = findDeckHere(deckName);
+                        if(deck == null)
+                        {
+                            sendText(chatId, "Mazzo \"" + deckName + "\" non trovato");
+                            return;
+                        }
+
+                        YuGiOhCard card = db.findByLookupKey(cardName);
+                        if(card == null)
+                        {
+                            try
+                            {
+                                YuGiOhCard fromApi = api.getCardByName(cardName);
+                                card = db.saveFromApi(cardName, fromApi);
+                            }
+                            catch (IOException | InterruptedException e)
+                            {
+                                sendText(chatId, "Carta \"" + cardName + "\" non trovata");
+                                return;
+                            }
+                        }
+
+                        boolean added = db.addCardToDeck(deckName, card.name());
+                        if (!added)
+                        {
+                            sendText(chatId, "Impossibile aggiungere \"" + card.name() + "\" a \"" + deckName + "\"");
+                            return;
+                        }
+
+                        deck.insert(card);
+                        sendText(chatId, "Aggiunta carta \"" + card.name() + "\" a \"" + deckName + "\"");
+                    }
+                    // /deck view nomeDeck
+                    case "view" ->
+                    {
+                        if (other.isBlank())
+                        {
+                            handleError(chatId, userText);
+                            return;
+                        }
+
+                        String deckName = other.toLowerCase();
+                        YuGiOhDeck deck = findDeckHere(deckName);
+
+                        if (deck == null)
+                        {
+                            sendText(chatId, "Mazzo \"" + deckName + "\" non trovato");
+                            return;
+                        }
+
+                        sendDeckImages(chatId, deck);
+                    }
+                    // /deck viewAll
+                    case "viewall" ->
+                    {
+                        if(decks.isEmpty())
+                        {
+                            sendText(chatId, "Non hai ancora mazzi");
+                            return;
+                        }
+
+                        String testo = "Mazzi disponibili:\n";
+                        for(int i = 0; i < decks.size(); i++)
+                        {
+                            YuGiOhDeck d = decks.get(i);
+                            testo += d.getName() + "\n";
+                        }
+                        sendText(chatId, testo.trim());
+                    }
                 }
             }
 
@@ -107,7 +217,7 @@ public class ChatManager
 
     private void searchCard(long chatId, String userText)
     {
-        YuGiOhCard card = cardDb.findByLookupKey(userText);
+        YuGiOhCard card = db.findByLookupKey(userText);
 
         // se carta manca nel database
         if(card == null)
@@ -115,7 +225,7 @@ public class ChatManager
             try
             {
                 YuGiOhCard theChosenOne = api.getCardByName(userText);
-                card = cardDb.saveFromApi(userText, theChosenOne);
+                card = db.saveFromApi(userText, theChosenOne);
             }
             catch (IOException | InterruptedException e)
             {
@@ -134,7 +244,7 @@ public class ChatManager
         {
             YuGiOhCard theRandomOne = api.getRandomCard();
             String realName = theRandomOne.name();
-            YuGiOhCard saved = cardDb.saveFromApi(realName, theRandomOne);
+            YuGiOhCard saved = db.saveFromApi(realName, theRandomOne);
 
             sendMessage(chatId, realName, saved);
         }
@@ -158,7 +268,7 @@ public class ChatManager
 
         // creazione messaggio da inviare (immagine + descrizione)
 
-        byte[] croppedImage = cardDb.getCroppedImage(userText);
+        byte[] croppedImage = db.getCroppedImage(userText);
 
         try
         {
@@ -190,4 +300,108 @@ public class ChatManager
             e.printStackTrace();
         }
     }
+
+    private YuGiOhDeck findDeckHere(String deckName)
+    {
+        String chosen = deckName.trim().toLowerCase();
+
+        for(int i = 0; i < decks.size(); i++)
+        {
+            YuGiOhDeck d = decks.get(i);
+            if(d.getName().equals(chosen))
+            {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    private void sendDeckImages(long chatId, YuGiOhDeck deck)
+    {
+        List<YuGiOhCard> cards = deck.getCards();
+
+        if(cards.isEmpty())
+        {
+            sendText(chatId, deck.getName() + "\n(mazzo vuoto)");
+            return;
+        }
+
+        // SendMediaGroup vuole >=2 elementi, quindi uso SendPhoto
+        if(cards.size() == 1)
+        {
+            YuGiOhCard card = cards.get(0);
+            byte[] fullImage = db.getFullImage(card.name());
+
+            if(fullImage != null && fullImage.length > 0)
+            {
+                InputFile photoFile = new InputFile(new ByteArrayInputStream(fullImage), card.name() + ".jpg");
+                SendPhoto photo = SendPhoto.builder()
+                        .chatId(chatId)
+                        .photo(photoFile)
+                        .caption(deck.getName())
+                        .build();
+                try
+                {
+                    telegramClient.execute(photo);
+                }
+                catch (TelegramApiException e)
+                {
+                    e.printStackTrace();
+                }
+            }
+            else
+            {
+                sendText(chatId, deck.getName());
+            }
+            return;
+        }
+
+        // telegram vuole <=10 foto per ogni SendMediaGroup, quindi lo allargo
+        // divido tutto in batch e media per gestire più roba
+        int chunkSize = 10;
+        for(int i = 0; i < cards.size(); i += chunkSize)
+        {
+            List<YuGiOhCard> batch = cards.subList(i, Math.min(i + chunkSize, cards.size()));
+            List<InputMedia> medias = new ArrayList<>();
+
+            for(int j = 0; j < batch.size(); j++)
+            {
+                YuGiOhCard card = batch.get(j);
+                byte[] fullImage = db.getFullImage(card.name());
+
+                if(fullImage == null || fullImage.length == 0)
+                {
+                    continue;
+                }
+
+                InputMediaPhoto.InputMediaPhotoBuilder builder = InputMediaPhoto.builder()
+                        .media(new ByteArrayInputStream(fullImage), card.name() + ".jpg");
+
+                // nome del deck solo su primissima foto
+                if(i == 0 && j == 0)
+                {
+                    builder.caption(deck.getName());
+                }
+
+                medias.add(builder.build());
+            }
+
+            if(!medias.isEmpty())
+            {
+                try
+                {
+                    SendMediaGroup group = SendMediaGroup.builder()
+                            .chatId(chatId)
+                            .medias(medias)
+                            .build();
+                    telegramClient.execute(group);
+                }
+                catch (TelegramApiException e)
+                {
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
+
 }

@@ -14,12 +14,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
-public class CardDatabase
+public class DatabaseManager
 {
     private final String dbURL = "jdbc:sqlite:yugioh.db";
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
-    public CardDatabase()
+    public DatabaseManager()
     {
         initTable();
     }
@@ -27,7 +27,7 @@ public class CardDatabase
     private void initTable()
     {
         // BLOB = Binary Large Object
-        String sql = """
+        String createCardsSql = """
                 CREATE TABLE IF NOT EXISTS cards (
                     id INTEGER PRIMARY KEY,
                     lookup_key TEXT UNIQUE NOT NULL,
@@ -38,11 +38,36 @@ public class CardDatabase
                     full_image BLOB
                 )
                 """;
+
+        // deck con nome e id
+        String createDecksSql = """
+                CREATE TABLE IF NOT EXISTS decks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT UNIQUE NOT NULL
+                )
+                """;
+
+        // tramite per deck e carte
+        // ON DELETE CASCADE -> se elimino deck, elimina le righe collegate
+        String createDeckCardsSql = """
+                CREATE TABLE IF NOT EXISTS deck_cards (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    deck_id INTEGER NOT NULL,
+                    card_id INTEGER NOT NULL,
+                    FOREIGN KEY (deck_id) REFERENCES decks(id) ON DELETE CASCADE,
+                    FOREIGN KEY (card_id) REFERENCES cards(id)
+                )
+                """;
+
         try (Connection c = DriverManager.getConnection(dbURL);
              // esegue la query completa
              Statement query = c.createStatement())
         {
-            query.execute(sql);
+            // PRAGMA... per fa funzionare ...CASCADE
+            query.execute("PRAGMA foreign_keys = ON;");
+            query.execute(createCardsSql);
+            query.execute(createDecksSql);
+            query.execute(createDeckCardsSql);
         }
         catch (SQLException e)
         {
@@ -197,5 +222,99 @@ public class CardDatabase
             e.printStackTrace();
         }
         return null;
+    }
+
+    // controllo per creazione deck corretta
+    public boolean createDeck(String name)
+    {
+        if(name == null || name.isBlank())
+        {
+            return false;
+        }
+
+        //mazzi solo con lettere minuscole
+
+        String sql = "INSERT OR IGNORE INTO decks (name) VALUES (?)";
+
+        try (Connection c = DriverManager.getConnection(dbURL);
+             PreparedStatement query = c.prepareStatement(sql))
+        {
+            query.setString(1, readableName(name));
+
+            // mazzo non esisteva -> viene creato
+            return query.executeUpdate() > 0;
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private Integer getDeckId(Connection c, String name) throws SQLException
+    {
+        String sql = "SELECT id FROM decks WHERE name = ?";
+        try (PreparedStatement query = c.prepareStatement(sql))
+        {
+            query.setString(1, readableName(name));
+            ResultSet r = query.executeQuery();
+
+            if(r.next())
+            {
+                return r.getInt("id");
+            }
+            return null;
+        }
+    }
+
+    // sempre di controllo
+    public boolean addCardToDeck(String dN, String cN)
+    {
+        if(dN == null || dN.isBlank() || cN == null || cN.isBlank())
+        {
+            return false;
+        }
+
+        String insertSql = "INSERT INTO deck_cards (deck_id, card_id) VALUES (?, ?)";
+
+        try (Connection c = DriverManager.getConnection(dbURL))
+        {
+            Integer deckId = getDeckId(c, dN);
+            if (deckId == null)
+            {
+                return false;
+            }
+
+            Long cardId = null;
+            String findCardSql = "SELECT id FROM cards WHERE lookup_key = ? OR name = ?";
+            try (PreparedStatement cardQuery = c.prepareStatement(findCardSql))
+            {
+                cardQuery.setString(1, readableName(cN));
+                cardQuery.setString(2, readableName(cN));
+                ResultSet r = cardQuery.executeQuery();
+                if (r.next())
+                {
+                    cardId = r.getLong("id");
+                }
+            }
+
+            if(cardId == null)
+            {
+                return false;
+            }
+
+            try (PreparedStatement insertQuery = c.prepareStatement(insertSql))
+            {
+                insertQuery.setInt(1, deckId);
+                insertQuery.setLong(2, cardId);
+
+                return insertQuery.executeUpdate() > 0;
+            }
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+            return false;
+        }
     }
 }
