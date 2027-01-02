@@ -186,6 +186,29 @@ public class ChatManager
                         }
                         sendText(chatId, testo.trim());
                     }
+                    // /deck delete nomeDeck
+                    case "delete" ->
+                    {
+                        if (other.isBlank())
+                        {
+                            handleError(chatId, userText);
+                            return;
+                        }
+
+                        String deckName = other.toLowerCase();
+                        YuGiOhDeck deck = findDeckHere(deckName);
+
+                        if(deck == null)
+                        {
+                            sendText(chatId, "Mazzo \"" + deckName + "\" non trovato");
+                            return;
+                        }
+
+                        db.deleteDeck(deckName);
+                        decks.remove(deck);
+
+                        sendText(chatId, "Mazzo \"" + deckName + "\" eliminato correttamente");
+                    }
                 }
             }
 
