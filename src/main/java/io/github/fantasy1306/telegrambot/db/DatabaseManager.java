@@ -317,4 +317,25 @@ public class DatabaseManager
             return false;
         }
     }
+
+    public void deleteDeck(String deckName)
+    {
+        if (deckName == null || deckName.isBlank())
+        {
+            return;
+        }
+
+        String sql = " DELETE FROM decks WHERE name = ? ";
+
+        try (Connection c = DriverManager.getConnection(dbURL);
+             PreparedStatement query = c.prepareStatement(sql))
+        {
+            query.setString(1, readableName(deckName));
+            query.executeUpdate();
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+        }
+    }
 }
