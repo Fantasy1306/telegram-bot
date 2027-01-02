@@ -1,6 +1,7 @@
 package io.github.fantasy1306.telegrambot.db;
 
 import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhCard;
+import io.github.fantasy1306.telegrambot.YuGiOh.YuGiOhDeck;
 
 import java.io.IOException;
 import java.net.URI;
@@ -13,6 +14,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 public class DatabaseManager
 {
@@ -320,7 +323,7 @@ public class DatabaseManager
 
     public void deleteDeck(String deckName)
     {
-        if (deckName == null || deckName.isBlank())
+        if(deckName == null || deckName.isBlank())
         {
             return;
         }
@@ -337,5 +340,70 @@ public class DatabaseManager
         {
             e.printStackTrace();
         }
+    }
+
+    public List<String> getDeckNames()
+    {
+        List<String> names = new ArrayList<>();
+        String sql = "SELECT name FROM decks";
+
+        try (Connection c = DriverManager.getConnection(dbURL);
+             PreparedStatement query = c.prepareStatement(sql);
+             ResultSet r = query.executeQuery())
+        {
+            while(r.next())
+            {
+                names.add(r.getString("name"));
+            }
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+        }
+
+        return names;
+    }
+
+    public List<YuGiOhCard> getDeckCards(String deckName)
+    {
+        List<YuGiOhCard> cards = new ArrayList<>();
+
+        if (deckName == null || deckName.isBlank())
+        {
+            return cards;
+        }
+
+        String sql = """
+            SELECT c.id, c.name, c.type, c.desc
+            FROM deck_cards dc
+            JOIN decks d ON dc.deck_id = d.id
+            JOIN cards c ON dc.card_id = c.id
+            WHERE d.name = ?
+            """;
+
+        try (Connection c = DriverManager.getConnection(dbURL);
+             PreparedStatement query = c.prepareStatement(sql))
+        {
+            query.setString(1, readableName(deckName));
+            ResultSet r = query.executeQuery();
+
+            while(r.next())
+            {
+                YuGiOhCard card = new YuGiOhCard(
+                        r.getLong("id"),
+                        r.getString("name"),
+                        r.getString("type"),
+                        r.getString("desc"),
+                        null
+                );
+                cards.add(card);
+            }
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+        }
+
+        return cards;
     }
 }

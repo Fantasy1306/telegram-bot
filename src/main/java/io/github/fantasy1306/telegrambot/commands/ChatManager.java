@@ -32,6 +32,21 @@ public class ChatManager
         this.api = api;
         this.db = cardDatabase;
         this.telegramClient = telegramClient;
+
+        List<String> dbDecks = db.getDeckNames();
+        for(int i = 0; i < dbDecks.size(); i ++)
+        {
+            // creo deck
+            YuGiOhDeck actualDeck = new YuGiOhDeck(dbDecks.get(i));
+            // metto carte nel deck creato
+            List<YuGiOhCard> cards = db.getDeckCards(actualDeck.getName());
+            for(int j = 0; j < cards.size(); j ++)
+            {
+                actualDeck.insert(cards.get(j));
+            }
+            // inserisco deck completo
+            decks.add(actualDeck);
+        }
     }
 
     public void handleMessage(long chatId, String userText)
@@ -189,7 +204,7 @@ public class ChatManager
                     // /deck delete nomeDeck
                     case "delete" ->
                     {
-                        if (other.isBlank())
+                        if(other.isBlank())
                         {
                             handleError(chatId, userText);
                             return;
